@@ -1,5 +1,6 @@
 ---
 name: dogfood-deep
+version: "1.0"
 description: Deep end-to-end dogfood testing with an upfront planning phase. Use when asked to "dogfood", "QA", "test this app", or "find issues" — and you want scenario-based testing (not just surface exploration). Starts by orienting the app, interviewing the user on what to test, building a test plan, then executing realistic end-to-end workflows. Produces a structured report with full reproduction evidence for every finding.
 allowed-tools: Bash(agent-browser:*), Bash(npx agent-browser:*)
 ---
@@ -20,7 +21,25 @@ Only the **Target URL** is required. Everything else has sensible defaults — u
 | **Scope** | Full app | `Focus on the billing page` |
 | **Authentication** | None | `Sign in to user@example.com` |
 
-Always run **Step 0 — Plan** first before any testing begins. Skip it only if the user explicitly says "skip planning" or "just explore".
+## Step 0pre: Input Validation
+
+- **Target URL required:** If no URL is provided, ask for one before proceeding. Do not default to a URL.
+- **URL accessibility:** During Phase A orientation, if the page returns a connection error or blank screen, stop planning and report the issue immediately.
+
+---
+
+## Error Handling
+
+| Failure | Response |
+|---------|----------|
+| Test plan generation blocked (app too complex to orient, login wall with no credentials) | Save the partial orientation screenshots, report what was observed, and ask user for guidance |
+| Browser crashes mid-test block | Save the report with all issues documented so far (incremental writes), note which BLOCK was interrupted, and offer to resume from that block |
+| Recording/screenshot failure during repro | Continue documenting the issue in text with repro steps, mark evidence as "capture failed" in the report |
+| Slow app causes repeated timeouts | Add extra `wait` time, note the performance issue in the report, and adjust pacing for remaining blocks |
+
+---
+
+Always run **Step 0 -- Plan** first before any testing begins. Skip it only if the user explicitly says "skip planning" or "just explore".
 
 Always use `agent-browser` directly — never `npx agent-browser`. The direct binary uses the fast Rust client.
 
@@ -316,6 +335,51 @@ agent-browser --session {SESSION} close
 
 ---
 
+## Memory & Learned Preferences
+
+This skill remembers app-specific context and testing preferences across sessions.
+
+**Memory file:** Check the auto-memory directory for `dogfood-deep.md`:
+```bash
+cat "$(find ~/.claude/projects -name 'dogfood-deep.md' -path '*/memory/*' 2>/dev/null | head -1)" 2>/dev/null || echo "NOT_FOUND"
+```
+
+### Loading preferences (at session start)
+
+Before Step 0 (Plan), check for saved preferences. If found, load and auto-apply:
+
+```
+Learned preferences loaded:
+├─ Known apps: [e.g. "my-app (localhost:3000) — tested 3 times"]
+├─ Recurring issues: [e.g. "console errors on settings page"]
+├─ Test preferences: [e.g. "always include accessibility checks"]
+└─ Report format: [e.g. "prefers HTML report opened automatically"]
+```
+
+For previously tested apps, reference past findings to check for regressions.
+
+### What to save after each run
+
+At the end of every dogfood session, update the memory file with:
+
+- **Apps tested** — URL, app name, date, number of issues found
+- **Recurring issues** — issues found across multiple sessions (regression tracking)
+- **Testing preferences** — scope preferences, severity focus, areas to always check
+- **Auth patterns** — which apps need login, what type (OAuth, email/pass, SSO) — NOT credentials
+- **Report preferences** — HTML vs markdown, auto-open behavior, output directory
+- **Scenario patterns** — which types of E2E scenarios the user cares most about
+- **Known quirks** — app-specific notes (e.g. "slow to load, needs extra wait time")
+
+Use the Edit tool to update existing entries — never duplicate. Save to `~/.claude/projects/-Users-sharan-Projects/memory/dogfood-deep.md`.
+
+### What NOT to save
+
+- Credentials or auth tokens
+- Specific bug details (those live in reports)
+- Session-specific test plans
+
+---
+
 ## References
 
 | Reference | When to Read |
@@ -328,3 +392,9 @@ agent-browser --session {SESSION} close
 |----------|---------|
 | [templates/dogfood-report-template.md](templates/dogfood-report-template.md) | Copy into output directory as the report file |
 | [templates/generate_report.py](templates/generate_report.py) | Run at wrap-up to generate self-contained HTML from report.md |
+
+## Changelog
+
+| Version | Date | Changes |
+|---------|------|---------|
+| 1.0 | 2026-03-13 | Pre-Flywheel baseline (existing behavior, no standard sections) |
